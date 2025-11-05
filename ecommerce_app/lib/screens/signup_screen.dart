@@ -1,31 +1,24 @@
+import 'package:ecommerce_app/screens/login_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:ecommerce_app/screens/login_screen.dart'; // Changed to relative import
-import 'package:firebase_auth/firebase_auth.dart'; // 1. Add Firebase Auth import
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key});
+class SignupScreen extends StatefulWidget {
+  const SignupScreen({super.key});
 
   @override
-  State<SignUpScreen> createState() => _SignUpScreenState();
+  State<SignupScreen> createState() => _SignUpScreenState();
 }
 
-class _SignUpScreenState extends State<SignUpScreen> {
+class _SignUpScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
-  // 2. Add loading state and auth instance
   bool _isLoading = false;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  // 3. The Sign Up Function
   Future<void> _signUp() async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -36,16 +29,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
     });
 
     try {
-      // 1. This is the Firebase command to CREATE a user
+      final UserCredential userCredential =
       await _auth.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
 
-      // 2. AuthWrapper will auto-navigate to HomeScreen.
-
+      if (userCredential.user != null) {
+        await _firestore.collection('users').doc(userCredential.user!.uid).set({
+          'email': _emailController.text.trim(),
+          'role': 'user',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
     } on FirebaseAuthException catch (e) {
-      // 3. Handle specific sign-up errors
       String message = 'An error occurred';
       if (e.code == 'weak-password') {
         message = 'The password provided is too weak.';
@@ -56,31 +53,32 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: Colors.pinkAccent,
+          backgroundColor: Colors.red,
         ),
       );
     } catch (e) {
       print(e);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('An unexpected error occurred'),
-          backgroundColor: Colors.pinkAccent,
-        ),
-      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
+  }
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
-    }
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('𝐒𝐢𝐠𝐧 𝐔𝐩'),
+        title: const Text('Sign Up'),
       ),
       body: SingleChildScrollView(
         child: Padding(
@@ -92,7 +90,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
               children: [
                 const SizedBox(height: 20),
 
-                // Email Text Field
                 TextFormField(
                   controller: _emailController,
                   decoration: const InputDecoration(
@@ -110,10 +107,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 16),
 
-                // Password Text Field
                 TextFormField(
                   controller: _passwordController,
                   obscureText: true,
@@ -131,34 +126,25 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 20),
 
-                // Sign Up Button - UPDATED
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     minimumSize: const Size.fromHeight(50),
                   ),
-                  // 1. Call our new _signUp function
-                  onPressed: _isLoading ? null : _signUp,
-                  // 2. Show a spinner OR text
+                  onPressed: _signUp,
                   child: _isLoading
-                      ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.pink),
-                    ),
+                      ? const CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                   )
                       : const Text('Sign Up'),
                 ),
 
                 const SizedBox(height: 10),
 
-                // Login Button - FIXED NAVIGATION
                 TextButton(
-                  onPressed: _isLoading ? null : () {
-                    Navigator.of(context).push(
+                  onPressed: () {
+                    Navigator.of(context).pushReplacement(
                       MaterialPageRoute(
                         builder: (context) => const LoginScreen(),
                       ),
